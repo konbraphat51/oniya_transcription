@@ -147,11 +147,13 @@ export default {
 - Documents for humans in this repository are written in Japanese only (overrides the English/Japanese pair rule above, per user request 2026/12/07). No `*.ja.md` copies.
 - Purpose: transcribe every past live stream of YouTube channel 天才おにや (`https://www.youtube.com/@tensaioniya`, channel ID `UCC0FNUII8Zp2OAc7IaetICg`). User priorities: transcribe everything with our own Japanese-strong ASR (default `CAPTION_POLICY=none`, user decision 2026/12/07; caption reuse remains optional); record channel-specific jargon/slang accurately (hence `Glossary/`); prefer existing OSS (check licenses) over own code. The possible older channel "o-228おにや" is out of scope (user decision 2026/12/07); do not add it to `CHANNEL_URLS`.
 - Layout: package `Src/OniyaTranscription/` (UpperCamelCase module names by convention, so ruff `N` rules are off), tests `Tests/Test*.py`, glossary `Glossary/`, runtime data `Data/` (gitignored). Architecture: `Docs/Architecture.md`; decisions/licenses: `Docs/TechnicalDecisions.md`.
-- Commands: `uv run pytest`, `uv run mypy` (strict), `uv run ruff check .`, `uv run black .`, `pnpm dlx prettier@3 --write "**/*.md"`. CLI: `uv run oniya-transcription {list,run,status,recorrect,search}`.
+- Commands: `uv run pytest`, `uv run mypy` (strict), `uv run ruff check .`, `uv run black .`, `pnpm dlx prettier@3 --write "**/*.md"`. CLI: `uv run oniya-transcription {list,run,status,recorrect,search,mine-terms,check-terms}`.
 - Gotchas:
   - yt-dlp needs a JS runtime for YouTube; default is `node` via `js_runtimes` option (deno is not installed here).
   - Flat `/streams` entries include `live_status`; drop `is_live`/`is_upcoming`/`post_live`. Flat entries lack `upload_date`; it is filled from full info in `CaptionSource.refresh_stream`.
   - Oniya archives have no manual subtitles (only `live_chat` = chat replay) but have auto captions `ja-orig`; json3 events with only "\n" are line breaks.
   - `nvidia-cublas-cu12` newest versions lack Windows wheels; `[tool.uv] required-environments` forces a win_amd64-compatible version. torch comes from the `pytorch-cu128` index.
   - Qwen3-ForcedAligner accepts ≤180 s per input; we pre-split at 170 s and rebuild punctuation in `SegmentBuilder` because aligner tokens drop punctuation.
+  - Qwen3-ASR `context` barely biases recognition: glossary/title/chat-term prompts changed almost nothing in a 2026-12-07 benchmark (Docs/TechnicalDecisions.md). Fix jargon with `Glossary/Corrections.tsv`; find misrecognitions with `check-terms` (chat replay vs transcript). Per-stream prompt hints exist but default off.
+  - Chat replays (`live_chat` via yt-dlp) take ~1 min per stream; they are cached compactly in `Data/Chats/`. Viewers react 0-15 s after a word is spoken.
   - In Git Bash, Japanese console output is garbled (cp932); PowerShell is fine. PowerShell pipes add a BOM to JSON, so pipe yt-dlp JSON through Bash.
