@@ -1,4 +1,4 @@
-﻿# oniya-transcription
+# oniya-transcription
 
 YouTube チャンネル「[天才おにや](https://www.youtube.com/@tensaioniya)」の過去のライブ配信（アーカイブ）を全て書き起こすコマンドラインツールです。
 
@@ -87,16 +87,16 @@ uv run oniya-transcription run --refresh # 新しい配信を取り込んでか�
 
 全項目は [.env.example](.env.example) を参照してください。
 
-| 変数                                    | 既定値                                 | 内容                                                                                     |
-| --------------------------------------- | -------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `CHANNEL_URLS`                          | `https://www.youtube.com/@tensaioniya` | 対象チャンネル（カンマ区切りで複数指定可）                                               |
-| `CAPTION_POLICY`                        | `none`                                 | `none`: 常に音声認識 / `manual`: 手動字幕があれば再利用 / `any`: 手動 → 自動字幕を再利用 |
-| `ASR_ENGINE`                            | `qwen3-asr`                            | `qwen3-asr` または `faster-whisper`                                                      |
-| `QWEN_BATCH_SIZE`                       | `8`                                    | GPU メモリが足りない場合は下げる                                                         |
-| `KEEP_AUDIO`                            | `false`                                | 認識後も音声を残すか                                                                     |
-| `COOKIES_FILE` / `COOKIES_FROM_BROWSER` | なし                                   | メンバー限定配信を処理する場合に指定                                                     |
-| `DOWNLOAD_SLEEP_SECONDS`                | `5`                                    | 各ダウンロード前の待ち時間（YouTube のアクセス制限対策）                                 |
-| `UI_LANGUAGE`                           | `en`                                   | 画面表示の言語（`en` / `ja`）                                                            |
+| 変数                                    | 既定値                                 | 内容                                                                                          |
+| --------------------------------------- | -------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `CHANNEL_URLS`                          | `https://www.youtube.com/@tensaioniya` | 対象チャンネル（カンマ区切りで複数指定可）                                                    |
+| `CAPTION_POLICY`                        | `none`                                 | `none`: 常に音声認識 / `manual`: 手動字幕があれば再利用 / `any`: 手動 → 自動字幕を再利用      |
+| `ASR_ENGINE`                            | `qwen3-asr`                            | `qwen3-asr` または `faster-whisper`                                                           |
+| `QWEN_BATCH_SIZE`                       | `4`                                    | 一度に認識するチャンク数。VRAM 12GB では 4 が目安（超えると共有メモリに溢れて極端に遅くなる） |
+| `KEEP_AUDIO`                            | `false`                                | 認識後も音声を残すか                                                                          |
+| `COOKIES_FILE` / `COOKIES_FROM_BROWSER` | なし                                   | メンバー限定配信を処理する場合に指定                                                          |
+| `DOWNLOAD_SLEEP_SECONDS`                | `5`                                    | 各ダウンロード前の待ち時間（YouTube のアクセス制限対策）                                      |
+| `UI_LANGUAGE`                           | `en`                                   | 画面表示の言語（`en` / `ja`）                                                                 |
 
 ## 開発
 

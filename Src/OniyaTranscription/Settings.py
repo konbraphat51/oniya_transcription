@@ -109,7 +109,7 @@ def load_settings() -> Settings:
         asr_engine=_read_choice("ASR_ENGINE", "qwen3-asr", ASR_ENGINES),
         qwen_model=_read_text("QWEN_MODEL", "Qwen/Qwen3-ASR-1.7B"),
         qwen_aligner=_read_text("QWEN_ALIGNER", "Qwen/Qwen3-ForcedAligner-0.6B"),
-        qwen_batch_size=_read_int("QWEN_BATCH_SIZE", 8),
+        qwen_batch_size=_read_int("QWEN_BATCH_SIZE", 4),
         whisper_model=_read_text("WHISPER_MODEL", "large-v3"),
         whisper_compute_type=_read_text("WHISPER_COMPUTE_TYPE", "float16"),
         whisper_batch_size=_read_int("WHISPER_BATCH_SIZE", 16),
