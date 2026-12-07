@@ -6,7 +6,7 @@ DEFAULT_LANGUAGE = "en"
 
 MESSAGES: dict[str, dict[str, str]] = {
     "en": {
-        "app.help": "Transcribes every past live stream of a YouTube channel, reusing YouTube captions when available.",
+        "app.help": "Transcribes every past live stream of a YouTube channel.",
         "list.help": "Fetch the list of past live streams and cache it.",
         "run.help": "Transcribe every stream that is not transcribed yet.",
         "status.help": "Show how many streams are done, failed and pending.",
@@ -38,7 +38,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "error.glossary": "Invalid glossary: {error}",
     },
     "ja": {
-        "app.help": "YouTubeチャンネルの過去のライブ配信を全て書き起こします（YouTube字幕があれば再利用します）。",
+        "app.help": "YouTubeチャンネルの過去のライブ配信を全て書き起こします。",
         "list.help": "過去のライブ配信の一覧を取得してキャッシュします。",
         "run.help": "未処理の配信を全て書き起こします。",
         "status.help": "完了・失敗・未処理の配信数を表示します。",

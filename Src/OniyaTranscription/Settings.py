@@ -31,7 +31,7 @@ class Settings:
         channel_urls: URLs of the YouTube channels whose past live streams are transcribed.
         data_directory: Root directory for audio, transcripts and progress state.
         glossary_directory: Directory holding Context.txt, Terms.txt and Corrections.tsv.
-        caption_policy: Which YouTube captions to reuse: "any" (manual, then auto), "manual", or "none".
+        caption_policy: Which YouTube captions to reuse: "none" (always run ASR), "manual", or "any" (manual, then auto).
         transcription_language: Spoken language code (e.g. "ja").
         asr_engine: Speech recognizer used when no caption is reused ("qwen3-asr" or "faster-whisper").
         qwen_model: Qwen3-ASR model repo ID.
@@ -104,7 +104,7 @@ def load_settings() -> Settings:
         channel_urls=_read_list("CHANNEL_URLS", DEFAULT_CHANNEL_URL),
         data_directory=Path(_read_text("DATA_DIR", "Data")),
         glossary_directory=Path(_read_text("GLOSSARY_DIR", "Glossary")),
-        caption_policy=_read_choice("CAPTION_POLICY", "any", CAPTION_POLICIES),
+        caption_policy=_read_choice("CAPTION_POLICY", "none", CAPTION_POLICIES),
         transcription_language=_read_text("TRANSCRIPTION_LANGUAGE", "ja"),
         asr_engine=_read_choice("ASR_ENGINE", "qwen3-asr", ASR_ENGINES),
         qwen_model=_read_text("QWEN_MODEL", "Qwen/Qwen3-ASR-1.7B"),
