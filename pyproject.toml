@@ -8,7 +8,10 @@ dependencies = [
   "faster-whisper>=1.1.1",
   "nvidia-cublas-cu12>=12.4,<13",
   "nvidia-cudnn-cu12>=9.1,<10",
+  "numpy>=1.26",
   "python-dotenv>=1.0.1",
+  "qwen-asr>=0.0.6",
+  "torch>=2.7",
   "tqdm>=4.67.1",
   "typer>=0.15.1",
   "yt-dlp[default]>=2025.11.12",
@@ -30,6 +33,14 @@ dev = [
 # Forces resolution to CUDA library versions that ship Windows wheels.
 required-environments = ["sys_platform == 'win32' and platform_machine == 'AMD64'"]
 
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu128" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
@@ -48,6 +59,8 @@ src = ["Src", "Tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+# Full-width punctuation is legitimate in Japanese text.
+ignore = ["RUF001"]
 # N (pep8-naming) is excluded because the project uses UpperCamelCase module names by convention.
 
 [tool.mypy]
@@ -57,9 +70,10 @@ mypy_path = "Src"
 files = ["Src", "Tests"]
 
 [[tool.mypy.overrides]]
-module = ["yt_dlp", "yt_dlp.*", "faster_whisper", "faster_whisper.*"]
+module = ["yt_dlp", "yt_dlp.*", "faster_whisper", "faster_whisper.*", "qwen_asr", "qwen_asr.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["Tests"]
+python_files = ["Test*.py"]
 pythonpath = ["Src"]
