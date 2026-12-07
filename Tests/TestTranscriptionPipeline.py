@@ -7,6 +7,7 @@ from OniyaTranscription.CaptionSource import CaptionLookup
 from OniyaTranscription.Glossary import Glossary, parse_corrections
 from OniyaTranscription.Models import AudioFile, Segment, Stream, TranscriptSource
 from OniyaTranscription.ProgressStore import ProgressStatus, ProgressStore
+from OniyaTranscription.PromptBuilder import PromptBuilder
 from OniyaTranscription.Transcriber import ProgressCallback
 from OniyaTranscription.TranscriptionPipeline import TranscriptionPipeline
 from OniyaTranscription.TranscriptMaintenance import recorrect_transcripts, search_transcripts
@@ -41,7 +42,11 @@ class AudioDownloaderFake:
 class TranscriberFake:
     model_name = "fake-asr"
 
-    def transcribe(self, audio_path: Path, on_progress: ProgressCallback | None = None) -> list[Segment]:
+    def __init__(self) -> None:
+        self.prompts: list[str] = []
+
+    def transcribe(self, audio_path: Path, prompt: str, on_progress: ProgressCallback | None = None) -> list[Segment]:
+        self.prompts.append(prompt)
         if on_progress is not None:
             on_progress(10.0, 10.0)
         return [Segment(2.0, 3.0, "草")]
@@ -64,12 +69,14 @@ class ObserverFake:
         self.events.append(f"failed:{stream.video_id}")
 
 
-def _create_pipeline(tmp_path: Path, downloader: AudioDownloaderFake, observer: ObserverFake, store: ProgressStore) -> TranscriptionPipeline:
+def _create_pipeline(tmp_path: Path, downloader: AudioDownloaderFake, observer: ObserverFake, store: ProgressStore, transcriber: TranscriberFake | None = None) -> TranscriptionPipeline:
+    glossary = Glossary(corrections=tuple(parse_corrections(["おりや\tおにや"])))
     return TranscriptionPipeline(
         caption_source=CaptionSourceFake(),
         audio_downloader=downloader,
-        transcriber=TranscriberFake(),
-        glossary=Glossary(corrections=tuple(parse_corrections(["おりや\tおにや"]))),
+        transcriber=transcriber or TranscriberFake(),
+        prompt_builder=PromptBuilder(glossary, chat_source=None, include_title=True, chat_term_count=0),
+        glossary=glossary,
         writers=create_writers(["txt"]),
         progress_store=store,
         transcript_directory=tmp_path / "Transcripts",
@@ -83,7 +90,8 @@ def test_pipeline_reuses_captions_recognizes_the_rest_and_survives_failures(tmp_
     downloader = AudioDownloaderFake(tmp_path)
     observer = ObserverFake()
     store = ProgressStore(tmp_path / "Progress.json")
-    pipeline = _create_pipeline(tmp_path, downloader, observer, store)
+    transcriber = TranscriberFake()
+    pipeline = _create_pipeline(tmp_path, downloader, observer, store, transcriber)
 
     summary = pipeline.run([CAPTIONED, BROKEN, UNCAPTIONED])
 
@@ -97,6 +105,7 @@ def test_pipeline_reuses_captions_recognizes_the_rest_and_survives_failures(tmp_
     assert captioned.segments == [Segment(0.0, 1.0, "おにやです", "おりやです")]
     assert captioned.model_name == "youtube:ja-orig"
     assert (tmp_path / "Transcripts" / "20260102_asr.txt").exists()
+    assert transcriber.prompts == ["配信タイトル: uncaptioned"]
 
 
 def test_select_targets_skips_done_and_optionally_failed(tmp_path: Path) -> None:

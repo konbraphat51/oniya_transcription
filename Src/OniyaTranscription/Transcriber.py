@@ -18,11 +18,12 @@ class Transcriber(Protocol):
         """Identifier of the recognition model, recorded in each transcript."""
         ...
 
-    def transcribe(self, audio_path: Path, on_progress: ProgressCallback | None = None) -> list[Segment]:
+    def transcribe(self, audio_path: Path, prompt: str, on_progress: ProgressCallback | None = None) -> list[Segment]:
         """Recognizes the speech in audio_path.
 
         Args:
             audio_path: Audio file in any format FFmpeg can decode.
+            prompt: Text describing the stream and its vocabulary, biasing recognition toward it.
             on_progress: Optional callback receiving progress in seconds of audio.
         """
         ...

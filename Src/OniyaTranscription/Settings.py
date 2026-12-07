@@ -37,6 +37,8 @@ class Settings:
         qwen_model: Qwen3-ASR model repo ID.
         qwen_aligner: Qwen3 forced aligner repo ID used for timestamps.
         qwen_batch_size: Number of audio chunks Qwen3-ASR decodes at once.
+        prompt_include_title: Whether the stream title is added to the recognition prompt.
+        prompt_chat_terms: Maximum number of terms from the stream's chat replay added to the recognition prompt; 0 disables.
         whisper_model: faster-whisper model name or repo ID.
         whisper_compute_type: CTranslate2 compute type (e.g. "float16", "int8").
         whisper_batch_size: Batch size of faster-whisper batched inference; 1 disables batching.
@@ -60,6 +62,8 @@ class Settings:
     qwen_model: str
     qwen_aligner: str
     qwen_batch_size: int
+    prompt_include_title: bool
+    prompt_chat_terms: int
     whisper_model: str
     whisper_compute_type: str
     whisper_batch_size: int
@@ -82,6 +86,16 @@ class Settings:
     def transcript_directory(self) -> Path:
         """Directory that holds the transcript files."""
         return self.data_directory / "Transcripts"
+
+    @property
+    def chat_directory(self) -> Path:
+        """Directory caching the chat replay messages of each stream."""
+        return self.data_directory / "Chats"
+
+    @property
+    def term_candidates_path(self) -> Path:
+        """TSV file listing glossary candidates mined from chat replays."""
+        return self.data_directory / "TermCandidates.tsv"
 
     @property
     def catalog_path(self) -> Path:
@@ -110,6 +124,8 @@ def load_settings() -> Settings:
         qwen_model=_read_text("QWEN_MODEL", "Qwen/Qwen3-ASR-1.7B"),
         qwen_aligner=_read_text("QWEN_ALIGNER", "Qwen/Qwen3-ForcedAligner-0.6B"),
         qwen_batch_size=_read_int("QWEN_BATCH_SIZE", 4),
+        prompt_include_title=_read_bool("PROMPT_INCLUDE_TITLE", True),
+        prompt_chat_terms=_read_int("PROMPT_CHAT_TERMS", 40),
         whisper_model=_read_text("WHISPER_MODEL", "large-v3"),
         whisper_compute_type=_read_text("WHISPER_COMPUTE_TYPE", "float16"),
         whisper_batch_size=_read_int("WHISPER_BATCH_SIZE", 16),

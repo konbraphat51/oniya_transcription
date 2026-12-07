@@ -8,14 +8,17 @@ from dotenv import load_dotenv
 
 from OniyaTranscription.AudioDownloader import AudioDownloaderYtDlp
 from OniyaTranscription.CaptionSource import CaptionSourceYtDlp
+from OniyaTranscription.ChatReplay import ChatReplaySourceYtDlp
 from OniyaTranscription.ConsoleObserver import ConsoleObserver
 from OniyaTranscription.Glossary import Glossary, load_glossary
 from OniyaTranscription.Localization import Localizer
 from OniyaTranscription.Models import Stream
 from OniyaTranscription.ProgressStore import ProgressStatus, ProgressStore
+from OniyaTranscription.PromptBuilder import PromptBuilder
 from OniyaTranscription.Settings import Settings, SettingsError, load_settings
 from OniyaTranscription.StreamCatalog import StreamCatalog
 from OniyaTranscription.StreamLister import StreamListerYtDlp
+from OniyaTranscription.TermMining import mine_terms, write_term_candidates
 from OniyaTranscription.Transcriber import Transcriber
 from OniyaTranscription.TranscriberFasterWhisper import TranscriberFasterWhisper
 from OniyaTranscription.TranscriberQwen3Asr import TranscriberQwen3Asr
@@ -60,7 +63,13 @@ def run_transcription(
     pipeline = TranscriptionPipeline(
         caption_source=CaptionSourceYtDlp(base_options, settings.transcription_language, settings.caption_policy),
         audio_downloader=AudioDownloaderYtDlp(settings.audio_directory, base_options, settings.download_sleep_seconds),
-        transcriber=_create_transcriber(settings, glossary),
+        transcriber=_create_transcriber(settings),
+        prompt_builder=PromptBuilder(
+            glossary=glossary,
+            chat_source=ChatReplaySourceYtDlp(settings.chat_directory, base_options, settings.download_sleep_seconds),
+            include_title=settings.prompt_include_title,
+            chat_term_count=settings.prompt_chat_terms,
+        ),
         glossary=glossary,
         writers=_create_writers_or_exit(settings),
         progress_store=ProgressStore(settings.progress_path),
@@ -122,6 +131,29 @@ def search_text(
         typer.echo(_text("search.none"))
 
 
+@app.command("mine-terms", help=_text("mine_terms.help"))
+def mine_chat_terms(
+    limit: Annotated[int, typer.Option("--limit", min=1, help=_text("option.mine_limit"))] = 30,
+    min_streams: Annotated[int, typer.Option("--min-streams", min=1, help=_text("option.min_streams"))] = 3,
+    show: Annotated[int, typer.Option("--show", min=0, help=_text("option.show"))] = 100,
+) -> None:
+    """Writes glossary candidates found in chat replays to Data/TermCandidates.tsv and prints the top ones."""
+    settings = _load_settings_or_exit()
+    glossary = _load_glossary_or_exit(settings)
+    streams = _obtain_streams(settings, refresh=False)[:limit]
+    base_options = build_base_options(settings.js_runtime, settings.cookies_file, settings.cookies_from_browser, settings.transcription_language)
+    chat_source = ChatReplaySourceYtDlp(settings.chat_directory, base_options, settings.download_sleep_seconds)
+
+    def report_stream(index: int, total: int, stream: Stream) -> None:
+        typer.echo(_text("mine_terms.fetching", index=index, total=total, video_id=stream.video_id))
+
+    terms = mine_terms(streams, chat_source, glossary.terms, min_streams, report_stream)
+    write_term_candidates(settings.term_candidates_path, terms)
+    for term in terms[:show]:
+        typer.echo(f"{term.term}	{term.stream_count}	{term.message_count}")
+    typer.echo(_text("mine_terms.saved", count=len(terms), path=settings.term_candidates_path))
+
+
 def run_app() -> None:
     """Runs the Typer application (console script entry point)."""
     app()
@@ -148,14 +180,13 @@ def _obtain_streams(settings: Settings, refresh: bool) -> list[Stream]:
     return streams
 
 
-def _create_transcriber(settings: Settings, glossary: Glossary) -> Transcriber:
+def _create_transcriber(settings: Settings) -> Transcriber:
     if settings.asr_engine == "faster-whisper":
         return TranscriberFasterWhisper(
             model_id=settings.whisper_model,
             device=settings.device,
             compute_type=settings.whisper_compute_type,
             language=settings.transcription_language,
-            initial_prompt=glossary.build_prompt(),
             batch_size=settings.whisper_batch_size,
             beam_size=settings.whisper_beam_size,
         )
@@ -164,7 +195,6 @@ def _create_transcriber(settings: Settings, glossary: Glossary) -> Transcriber:
         aligner_id=settings.qwen_aligner,
         device=settings.device,
         language=settings.transcription_language,
-        context=glossary.build_prompt(),
         batch_size=settings.qwen_batch_size,
     )
 

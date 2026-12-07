@@ -1,4 +1,4 @@
-"""Transcriber backed by Qwen3-ASR with Qwen3-ForcedAligner timestamps, biased by the channel glossary."""
+"""Transcriber backed by Qwen3-ASR with Qwen3-ForcedAligner timestamps, biased by a per-stream context prompt."""
 
 from pathlib import Path
 from typing import Any
@@ -18,7 +18,7 @@ LANGUAGE_NAMES = {"ja": "Japanese", "en": "English", "zh": "Chinese", "ko": "Kor
 class TranscriberQwen3Asr:
     """Transcriber using the `qwen-asr` package (transformers backend)."""
 
-    def __init__(self, model_id: str, aligner_id: str, device: str, language: str, context: str, batch_size: int) -> None:
+    def __init__(self, model_id: str, aligner_id: str, device: str, language: str, batch_size: int) -> None:
         """Creates a TranscriberQwen3Asr; the model is loaded on first use.
 
         Args:
@@ -26,14 +26,12 @@ class TranscriberQwen3Asr:
             aligner_id: Forced aligner repo ID (e.g. "Qwen/Qwen3-ForcedAligner-0.6B").
             device: "cuda" or "cpu".
             language: Language code such as "ja".
-            context: Text describing the channel and its vocabulary, given to the model as context.
             batch_size: Number of chunks decoded at once.
         """
         self._model_id = model_id
         self._aligner_id = aligner_id
         self._device = device
         self._language = LANGUAGE_NAMES.get(language, language)
-        self._context = context
         self._batch_size = batch_size
         self._model: Any = None
 
@@ -42,8 +40,8 @@ class TranscriberQwen3Asr:
         """Identifier of the recognition model."""
         return f"qwen3-asr:{self._model_id}"
 
-    def transcribe(self, audio_path: Path, on_progress: ProgressCallback | None = None) -> list[Segment]:
-        """Recognizes the speech in audio_path in chunks, reporting progress after each batch."""
+    def transcribe(self, audio_path: Path, prompt: str, on_progress: ProgressCallback | None = None) -> list[Segment]:
+        """Recognizes the speech in audio_path in chunks, giving prompt as context and reporting progress after each batch."""
         from qwen_asr.inference.utils import split_audio_into_chunks
 
         model = self._load_model()
@@ -56,7 +54,7 @@ class TranscriberQwen3Asr:
             batch = chunks[batch_start : batch_start + self._batch_size]
             results = model.transcribe(
                 audio=[(chunk, SAMPLE_RATE) for chunk, _ in batch],
-                context=self._context,
+                context=prompt,
                 language=self._language,
                 return_time_stamps=True,
             )

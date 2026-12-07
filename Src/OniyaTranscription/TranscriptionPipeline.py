@@ -11,6 +11,7 @@ from OniyaTranscription.CaptionSource import CaptionSource
 from OniyaTranscription.Glossary import Glossary
 from OniyaTranscription.Models import Segment, Stream, Transcript, TranscriptSource
 from OniyaTranscription.ProgressStore import ProgressStatus, ProgressStore
+from OniyaTranscription.PromptBuilder import PromptBuilder
 from OniyaTranscription.Transcriber import Transcriber
 from OniyaTranscription.TranscriptWriter import TranscriptWriter, build_file_stem
 
@@ -56,6 +57,7 @@ class TranscriptionPipeline:
         caption_source: CaptionSource,
         audio_downloader: AudioDownloader,
         transcriber: Transcriber,
+        prompt_builder: PromptBuilder,
         glossary: Glossary,
         writers: Sequence[TranscriptWriter],
         progress_store: ProgressStore,
@@ -70,6 +72,7 @@ class TranscriptionPipeline:
             caption_source: Provider of existing YouTube captions.
             audio_downloader: Fetcher of audio when no caption is reused.
             transcriber: Speech recognizer used when no caption is reused.
+            prompt_builder: Builder of the per-stream recognition prompt.
             glossary: Corrections applied to every transcript.
             writers: Writers of each output format.
             progress_store: Store of done/failed state.
@@ -81,6 +84,7 @@ class TranscriptionPipeline:
         self._caption_source = caption_source
         self._audio_downloader = audio_downloader
         self._transcriber = transcriber
+        self._prompt_builder = prompt_builder
         self._glossary = glossary
         self._writers = list(writers)
         self._progress_store = progress_store
@@ -128,9 +132,10 @@ class TranscriptionPipeline:
         if lookup.source is not None:
             return self._build_transcript(lookup.stream, lookup.source, f"youtube:{lookup.track_name}", lookup.segments)
 
+        prompt = self._prompt_builder.build(lookup.stream)
         audio = self._audio_downloader.download(lookup.stream)
         try:
-            segments = self._transcriber.transcribe(audio.path, self._observer.on_transcription_progress)
+            segments = self._transcriber.transcribe(audio.path, prompt, self._observer.on_transcription_progress)
         finally:
             if not self._keep_audio:
                 audio.path.unlink(missing_ok=True)
