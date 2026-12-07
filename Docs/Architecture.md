@@ -4,7 +4,7 @@
 
 1. `StreamListerYtDlp` がチャンネルの「ライブ」タブ（`/streams`）を yt-dlp でフラット取得し、配信アーカイブの一覧を作ります。結果は `StreamCatalog`（`Data/Streams.json`）にキャッシュします。
 2. `TranscriptionPipeline` が `ProgressStore`（`Data/Progress.json`）を見て未処理の配信を選び、1 件ずつ処理します。
-3. 各配信について、`CaptionSourceYtDlp` が YouTube 字幕を探します（手動字幕 → `ja-orig` 自動字幕）。
+3. 各配信について、`CaptionSourceYtDlp` が動画の詳細情報（配信日など）を取得します。`CAPTION_POLICY` が `manual` / `any` の場合は YouTube 字幕も探します（手動字幕 → `ja-orig` 自動字幕）。既定の `none` では字幕を使いません。
 4. 字幕が無ければ `AudioDownloaderYtDlp` が音声だけをダウンロードし、`Transcriber`（Qwen3-ASR または faster-whisper）が書き起こします。
 5. どちらの経路でも `Glossary` の補正ルールを適用し、`TranscriptWriter` 群が json / txt / srt を書き出します。
 6. 成功・失敗を `ProgressStore` に記録します。1 件の失敗（削除済み、メンバー限定、通信エラーなど）では全体を止めません。
