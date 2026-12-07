@@ -1,0 +1,165 @@
+# アーキテクチャ
+
+## 全体の流れ
+
+1. `StreamListerYtDlp` がチャンネルの「ライブ」タブ（`/streams`）を yt-dlp でフラット取得し、配信アーカイブの一覧を作ります。結果は `StreamCatalog`（`Data/Streams.json`）にキャッシュします。
+2. `TranscriptionPipeline` が `ProgressStore`（`Data/Progress.json`）を見て未処理の配信を選び、1 件ずつ処理します。
+3. 各配信について、`CaptionSourceYtDlp` が YouTube 字幕を探します（手動字幕 → `ja-orig` 自動字幕）。
+4. 字幕が無ければ `AudioDownloaderYtDlp` が音声だけをダウンロードし、`Transcriber`（Qwen3-ASR または faster-whisper）が書き起こします。
+5. どちらの経路でも `Glossary` の補正ルールを適用し、`TranscriptWriter` 群が json / txt / srt を書き出します。
+6. 成功・失敗を `ProgressStore` に記録します。1 件の失敗（削除済み、メンバー限定、通信エラーなど）では全体を止めません。
+
+`Cli` が設定（`Settings`）から各部品を組み立てるコンポジションルートです。パイプラインは Protocol（`CaptionSource`, `AudioDownloader`, `Transcriber`, `TranscriptWriter`, `PipelineObserver`）にだけ依存するので、部品の差し替えやテストでの偽物への置き換えができます。
+
+## クラス図
+
+```mermaid
+classDiagram
+    class Cli {
+        list_streams()
+        run_transcription()
+        show_status()
+        recorrect_all()
+        search_text()
+    }
+    class Settings
+    class TranscriptionPipeline {
+        select_targets(streams, retry_failed)
+        run(streams) PipelineSummary
+    }
+    class StreamLister {
+        <<Protocol>>
+        list_streams() list~Stream~
+    }
+    class CaptionSource {
+        <<Protocol>>
+        look_up(stream) CaptionLookup
+    }
+    class AudioDownloader {
+        <<Protocol>>
+        download(stream) AudioFile
+    }
+    class Transcriber {
+        <<Protocol>>
+        model_name
+        transcribe(audio_path, on_progress) list~Segment~
+    }
+    class TranscriptWriter {
+        <<Protocol>>
+        extension
+        write(transcript, path)
+    }
+    class PipelineObserver {
+        <<Protocol>>
+    }
+    class Glossary {
+        build_prompt() str
+        correct_segments(segments) list~Segment~
+    }
+    class ProgressStore
+    class StreamCatalog
+
+    Cli --> Settings
+    Cli --> StreamCatalog
+    Cli --> TranscriptionPipeline
+    Cli ..> StreamListerYtDlp
+    StreamLister <|.. StreamListerYtDlp
+    CaptionSource <|.. CaptionSourceYtDlp
+    AudioDownloader <|.. AudioDownloaderYtDlp
+    Transcriber <|.. TranscriberQwen3Asr
+    Transcriber <|.. TranscriberFasterWhisper
+    TranscriptWriter <|.. TranscriptWriterJson
+    TranscriptWriter <|.. TranscriptWriterText
+    TranscriptWriter <|.. TranscriptWriterSrt
+    PipelineObserver <|.. ConsoleObserver
+    TranscriptionPipeline --> CaptionSource
+    TranscriptionPipeline --> AudioDownloader
+    TranscriptionPipeline --> Transcriber
+    TranscriptionPipeline --> TranscriptWriter
+    TranscriptionPipeline --> Glossary
+    TranscriptionPipeline --> ProgressStore
+    TranscriptionPipeline --> PipelineObserver
+    TranscriberQwen3Asr ..> SegmentBuilder
+    TranscriberQwen3Asr ..> AudioDecoder
+    TranscriberFasterWhisper ..> CudaLibraries
+```
+
+## シーケンス図（`run` コマンド）
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant Cli
+    participant Catalog as StreamCatalog
+    participant Pipeline as TranscriptionPipeline
+    participant Caption as CaptionSourceYtDlp
+    participant Downloader as AudioDownloaderYtDlp
+    participant ASR as Transcriber
+    participant Glossary
+    participant Writers as TranscriptWriter群
+    participant Store as ProgressStore
+
+    User->>Cli: run
+    Cli->>Catalog: load()（無ければ StreamLister で取得して save）
+    Cli->>Pipeline: select_targets(streams)
+    Pipeline->>Store: get_status(video_id)
+    loop 未処理の配信ごと
+        Pipeline->>Caption: look_up(stream)
+        alt YouTube 字幕あり
+            Caption-->>Pipeline: CaptionLookup(segments)
+        else 字幕なし
+            Pipeline->>Downloader: download(stream)
+            Downloader-->>Pipeline: AudioFile
+            Pipeline->>ASR: transcribe(audio_path)
+            ASR-->>Pipeline: segments
+            Pipeline->>Pipeline: 音声ファイルを削除（KEEP_AUDIO=false の場合）
+        end
+        Pipeline->>Glossary: correct_segments(segments)
+        Pipeline->>Writers: write(transcript)
+        Pipeline->>Store: mark_done / mark_failed
+    end
+    Pipeline-->>Cli: PipelineSummary
+```
+
+## Qwen3-ASR による認識の詳細
+
+1. `AudioDecoder` が FFmpeg で音声を 16 kHz モノラルの float32 配列にデコードします。
+2. qwen-asr の `split_audio_into_chunks` で、音量の小さい位置を境に約 170 秒ずつに分割します（ForcedAligner の入力上限が 180 秒のため）。
+3. `QWEN_BATCH_SIZE` 個ずつまとめて `Qwen3ASRModel.transcribe(context=用語辞書, language="Japanese", return_time_stamps=True)` を呼びます。
+4. ForcedAligner が返す単語単位のタイムスタンプには句読点が含まれないので、`SegmentBuilder` が全文と突き合わせて句読点を戻し、文末・無音（1 秒超）・80 文字を区切りとしてセグメントにまとめます。
+
+## データ配置
+
+| パス                 | 内容                 | Git 管理 |
+| -------------------- | -------------------- | -------- |
+| `Glossary/`          | 用語辞書             | する     |
+| `Data/Streams.json`  | 配信一覧のキャッシュ | しない   |
+| `Data/Progress.json` | 処理済み・失敗の記録 | しない   |
+| `Data/Audio/`        | 一時的な音声ファイル | しない   |
+| `Data/Transcripts/`  | 書き起こし結果       | しない   |
+
+## ソース構成
+
+| ファイル                      | 責務                                                   |
+| ----------------------------- | ------------------------------------------------------ |
+| `Cli.py`                      | コマンド定義と部品の組み立て                           |
+| `Settings.py`                 | 環境変数（`.env`）からの設定読み込み                   |
+| `Localization.py`             | 画面表示の英語・日本語メッセージ                       |
+| `Models.py`                   | 共通データ型（`Stream`, `Segment`, `Transcript` など） |
+| `YtDlpOptions.py`             | yt-dlp 共通オプション（JS ランタイム、Cookie）         |
+| `StreamLister.py`             | 配信アーカイブ一覧の取得                               |
+| `StreamCatalog.py`            | 配信一覧のキャッシュ                                   |
+| `CaptionSource.py`            | YouTube 字幕の検索と json3 の解析                      |
+| `AudioDownloader.py`          | 音声のダウンロード                                     |
+| `AudioDecoder.py`             | FFmpeg による音声デコード                              |
+| `Transcriber.py`              | 音声認識の共通インターフェース                         |
+| `TranscriberQwen3Asr.py`      | Qwen3-ASR による認識                                   |
+| `TranscriberFasterWhisper.py` | faster-whisper による認識                              |
+| `CudaLibraries.py`            | Windows で pip 版 CUDA DLL を読めるようにする          |
+| `SegmentBuilder.py`           | 単語タイムスタンプからセグメントを組み立てる           |
+| `Glossary.py`                 | 用語辞書の読み込み、プロンプト生成、補正               |
+| `TranscriptWriter.py`         | json / txt / srt の書き出しと JSON の読み込み          |
+| `ProgressStore.py`            | 進捗の永続化                                           |
+| `TranscriptionPipeline.py`    | 配信ごとの処理の流れ                                   |
+| `TranscriptMaintenance.py`    | 再補正と検索                                           |
+| `ConsoleObserver.py`          | 進捗のコンソール表示                                   |
