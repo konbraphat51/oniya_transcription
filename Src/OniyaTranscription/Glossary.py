@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from OniyaTranscription.Models import Segment
+from OniyaTranscription.TextNormalizer import normalize_text
 
 CONTEXT_FILE_NAME = "Context.txt"
 TERMS_FILE_NAME = "Terms.txt"
@@ -48,11 +49,12 @@ class Glossary:
         return "\n".join(parts)
 
     def correct_text(self, text: str) -> str:
-        """Returns text with every correction rule applied in order.
+        """Returns text normalized by normalize_text, then with every correction rule applied in order.
 
         Args:
             text: Text as recognized.
         """
+        text = normalize_text(text)
         for correction in self.corrections:
             text = correction.pattern.sub(correction.replacement, text)
         return text
