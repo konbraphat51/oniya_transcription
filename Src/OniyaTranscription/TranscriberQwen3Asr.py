@@ -79,8 +79,11 @@ class TranscriberQwen3Asr:
     def _load_model(self) -> Any:
         if self._model is None:
             import torch
+            import transformers
             from qwen_asr import Qwen3ASRModel
 
+            # Silences the per-batch "Setting pad_token_id" notice that floods the console.
+            transformers.logging.set_verbosity_error()
             device_map = "cuda:0" if self._device == "cuda" else self._device
             dtype = torch.bfloat16 if self._device == "cuda" else torch.float32
             self._model = Qwen3ASRModel.from_pretrained(
