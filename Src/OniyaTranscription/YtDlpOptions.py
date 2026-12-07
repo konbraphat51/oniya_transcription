@@ -8,6 +8,7 @@ def build_base_options(
     js_runtime: str,
     cookies_file: Path | None = None,
     cookies_from_browser: str | None = None,
+    metadata_language: str = "ja",
 ) -> dict[str, Any]:
     """Returns yt-dlp options common to every request.
 
@@ -15,12 +16,14 @@ def build_base_options(
         js_runtime: JavaScript runtime yt-dlp uses to solve YouTube challenges.
         cookies_file: Netscape cookies file, needed for members-only streams.
         cookies_from_browser: Browser to read cookies from, as an alternative to cookies_file.
+        metadata_language: Language of titles; without it YouTube returns machine-translated English titles.
     """
     options: dict[str, Any] = {
         "quiet": True,
         "no_warnings": True,
         "noprogress": True,
         "js_runtimes": {js_runtime: {}},
+        "extractor_args": {"youtube": {"lang": [metadata_language]}},
         "retries": 10,
         "fragment_retries": 10,
     }

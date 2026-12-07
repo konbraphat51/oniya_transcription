@@ -56,7 +56,7 @@ def run_transcription(
     if oldest_first:
         streams = list(reversed(streams))
 
-    base_options = build_base_options(settings.js_runtime, settings.cookies_file, settings.cookies_from_browser)
+    base_options = build_base_options(settings.js_runtime, settings.cookies_file, settings.cookies_from_browser, settings.transcription_language)
     pipeline = TranscriptionPipeline(
         caption_source=CaptionSourceYtDlp(base_options, settings.transcription_language, settings.caption_policy),
         audio_downloader=AudioDownloaderYtDlp(settings.audio_directory, base_options, settings.download_sleep_seconds),
@@ -134,7 +134,7 @@ def _obtain_streams(settings: Settings, refresh: bool) -> list[Stream]:
         typer.echo(_text("list.cached", count=len(streams), path=catalog.path))
         return streams
 
-    base_options = build_base_options(settings.js_runtime, settings.cookies_file, settings.cookies_from_browser)
+    base_options = build_base_options(settings.js_runtime, settings.cookies_file, settings.cookies_from_browser, settings.transcription_language)
     streams = []
     seen_ids: set[str] = set()
     for channel_url in settings.channel_urls:
