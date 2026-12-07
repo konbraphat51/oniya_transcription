@@ -7,6 +7,8 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 DEFAULT_CHANNEL_URL = "https://www.youtube.com/@tensaioniya"
+CAPTION_POLICIES = ("any", "manual", "none")
+ASR_ENGINES = ("qwen3-asr", "faster-whisper")
 
 
 class SettingsError(Exception):
@@ -26,15 +28,20 @@ class Settings:
     """Every configurable value of the application.
 
     Attributes:
-        channel_url: URL of the YouTube channel whose past live streams are transcribed.
+        channel_urls: URLs of the YouTube channels whose past live streams are transcribed.
         data_directory: Root directory for audio, transcripts and progress state.
-        whisper_model: faster-whisper model name or Hugging Face repo ID.
-        whisper_device: Inference device ("cuda" or "cpu").
+        glossary_directory: Directory holding Context.txt, Terms.txt and Corrections.tsv.
+        caption_policy: Which YouTube captions to reuse: "any" (manual, then auto), "manual", or "none".
+        transcription_language: Spoken language code (e.g. "ja").
+        asr_engine: Speech recognizer used when no caption is reused ("qwen3-asr" or "faster-whisper").
+        qwen_model: Qwen3-ASR model repo ID.
+        qwen_aligner: Qwen3 forced aligner repo ID used for timestamps.
+        qwen_batch_size: Number of audio chunks Qwen3-ASR decodes at once.
+        whisper_model: faster-whisper model name or repo ID.
         whisper_compute_type: CTranslate2 compute type (e.g. "float16", "int8").
-        whisper_batch_size: Batch size of batched inference; 1 disables batching.
-        whisper_beam_size: Beam size of decoding.
-        whisper_initial_prompt: Prompt that biases vocabulary (e.g. proper nouns), if any.
-        transcription_language: Spoken language code passed to Whisper.
+        whisper_batch_size: Batch size of faster-whisper batched inference; 1 disables batching.
+        whisper_beam_size: Beam size of faster-whisper decoding.
+        device: Inference device ("cuda" or "cpu").
         output_formats: Transcript file formats to write ("json", "txt", "srt").
         keep_audio: Whether to keep downloaded audio after transcription.
         cookies_file: Netscape cookies file for members-only streams, if any.
@@ -44,15 +51,20 @@ class Settings:
         ui_language: Language of console messages ("en" or "ja").
     """
 
-    channel_url: str
+    channel_urls: tuple[str, ...]
     data_directory: Path
+    glossary_directory: Path
+    caption_policy: str
+    transcription_language: str
+    asr_engine: str
+    qwen_model: str
+    qwen_aligner: str
+    qwen_batch_size: int
     whisper_model: str
-    whisper_device: str
     whisper_compute_type: str
     whisper_batch_size: int
     whisper_beam_size: int
-    whisper_initial_prompt: str | None
-    transcription_language: str
+    device: str
     output_formats: tuple[str, ...]
     keep_audio: bool
     cookies_file: Path | None
@@ -89,16 +101,21 @@ def load_settings() -> Settings:
     cookies_file = _read_optional("COOKIES_FILE")
 
     return Settings(
-        channel_url=_read_text("CHANNEL_URL", DEFAULT_CHANNEL_URL),
+        channel_urls=_read_list("CHANNEL_URLS", DEFAULT_CHANNEL_URL),
         data_directory=Path(_read_text("DATA_DIR", "Data")),
+        glossary_directory=Path(_read_text("GLOSSARY_DIR", "Glossary")),
+        caption_policy=_read_choice("CAPTION_POLICY", "any", CAPTION_POLICIES),
+        transcription_language=_read_text("TRANSCRIPTION_LANGUAGE", "ja"),
+        asr_engine=_read_choice("ASR_ENGINE", "qwen3-asr", ASR_ENGINES),
+        qwen_model=_read_text("QWEN_MODEL", "Qwen/Qwen3-ASR-1.7B"),
+        qwen_aligner=_read_text("QWEN_ALIGNER", "Qwen/Qwen3-ForcedAligner-0.6B"),
+        qwen_batch_size=_read_int("QWEN_BATCH_SIZE", 8),
         whisper_model=_read_text("WHISPER_MODEL", "large-v3"),
-        whisper_device=_read_text("WHISPER_DEVICE", "cuda"),
         whisper_compute_type=_read_text("WHISPER_COMPUTE_TYPE", "float16"),
         whisper_batch_size=_read_int("WHISPER_BATCH_SIZE", 16),
         whisper_beam_size=_read_int("WHISPER_BEAM_SIZE", 5),
-        whisper_initial_prompt=_read_optional("WHISPER_INITIAL_PROMPT"),
-        transcription_language=_read_text("TRANSCRIPTION_LANGUAGE", "ja"),
-        output_formats=tuple(part.strip().lower() for part in _read_text("OUTPUT_FORMATS", "json,txt,srt").split(",") if part.strip()),
+        device=_read_text("DEVICE", "cuda"),
+        output_formats=tuple(part.lower() for part in _read_list("OUTPUT_FORMATS", "json,txt,srt")),
         keep_audio=_read_bool("KEEP_AUDIO", False),
         cookies_file=Path(cookies_file) if cookies_file else None,
         cookies_from_browser=_read_optional("COOKIES_FROM_BROWSER"),
@@ -115,6 +132,17 @@ def _read_optional(name: str) -> str | None:
 
 def _read_text(name: str, default: str) -> str:
     return _read_optional(name) or default
+
+
+def _read_list(name: str, default: str) -> tuple[str, ...]:
+    return tuple(part.strip() for part in _read_text(name, default).split(",") if part.strip())
+
+
+def _read_choice(name: str, default: str, choices: tuple[str, ...]) -> str:
+    value = _read_text(name, default).lower()
+    if value not in choices:
+        raise SettingsError(name, value)
+    return value
 
 
 def _read_int(name: str, default: int) -> int:
