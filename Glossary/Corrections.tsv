@@ -4,3 +4,5 @@
 # 辞書を更新したら `uv run oniya-transcription recorrect` で既存の書き起こしにも再適用できます（元の認識結果は raw_text に保存されています）。
 # "#" で始まる行と空行は無視されます。
 NVIA	NVIDIA
+FV金利	FF金利
+FMC	FOMC
