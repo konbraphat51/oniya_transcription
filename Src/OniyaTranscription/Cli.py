@@ -18,19 +18,23 @@ from OniyaTranscription.PromptBuilder import PromptBuilder
 from OniyaTranscription.Settings import Settings, SettingsError, load_settings
 from OniyaTranscription.StreamCatalog import StreamCatalog
 from OniyaTranscription.StreamLister import StreamListerYtDlp
+from OniyaTranscription.TermCoverage import find_term_gaps
 from OniyaTranscription.TermMining import mine_terms, write_term_candidates
 from OniyaTranscription.Transcriber import Transcriber
 from OniyaTranscription.TranscriberFasterWhisper import TranscriberFasterWhisper
 from OniyaTranscription.TranscriberQwen3Asr import TranscriberQwen3Asr
 from OniyaTranscription.TranscriptionPipeline import TranscriptionPipeline
 from OniyaTranscription.TranscriptMaintenance import recorrect_transcripts, search_transcripts
-from OniyaTranscription.TranscriptWriter import TranscriptWriter, create_writers, format_clock, format_date
+from OniyaTranscription.TranscriptWriter import TranscriptWriter, create_writers, format_clock, format_date, load_transcript
 from OniyaTranscription.YtDlpOptions import build_base_options
 
 # Help texts are built at import time, so the UI language is read before Typer is set up.
 load_dotenv()
 _localizer = Localizer(os.environ.get("UI_LANGUAGE", "en"))
 _text = _localizer.translate
+
+# A chat term is reported when the transcript holds it at most this often per chat message.
+TERM_GAP_MAX_RATIO = 0.1
 
 app = typer.Typer(help=_text("app.help"), no_args_is_help=True, add_completion=False)
 
@@ -152,6 +156,31 @@ def mine_chat_terms(
     for term in terms[:show]:
         typer.echo(f"{term.term}	{term.stream_count}	{term.message_count}")
     typer.echo(_text("mine_terms.saved", count=len(terms), path=settings.term_candidates_path))
+
+
+@app.command("check-terms", help=_text("check_terms.help"))
+def check_terms(
+    video_ids: Annotated[list[str] | None, typer.Option("--video-id", help=_text("option.video_id"))] = None,
+    min_messages: Annotated[int, typer.Option("--min-messages", min=1, help=_text("option.min_messages"))] = 10,
+    examples: Annotated[int, typer.Option("--examples", min=0, help=_text("option.examples"))] = 3,
+) -> None:
+    """Prints, per transcript, chat terms that the transcript lacks together with excerpts from when chat mentioned them."""
+    settings = _load_settings_or_exit()
+    base_options = build_base_options(settings.js_runtime, settings.cookies_file, settings.cookies_from_browser, settings.transcription_language)
+    chat_source = ChatReplaySourceYtDlp(settings.chat_directory, base_options, settings.download_sleep_seconds)
+    transcripts = [load_transcript(path) for path in sorted(settings.transcript_directory.glob("*.json"))]
+    transcripts = [transcript for transcript in transcripts if not video_ids or transcript.stream.video_id in video_ids]
+    if not transcripts:
+        typer.echo(_text("check_terms.none"))
+        return
+
+    for transcript in transcripts:
+        stream = transcript.stream
+        typer.echo(_text("check_terms.stream", date=format_date(stream.upload_date), title=stream.title, video_id=stream.video_id))
+        for gap in find_term_gaps(transcript.segments, chat_source.fetch(stream), min_messages, TERM_GAP_MAX_RATIO, examples):
+            typer.echo(_text("check_terms.term", term=gap.term, chat=gap.chat_message_count, transcript=gap.transcript_count))
+            for example in gap.examples:
+                typer.echo(f"    [{format_clock(example.start_seconds)}] {example.text}")
 
 
 def run_app() -> None:
