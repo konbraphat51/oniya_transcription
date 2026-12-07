@@ -69,7 +69,8 @@ def run_transcription(
         keep_audio=settings.keep_audio,
         observer=ConsoleObserver(_localizer),
     )
-    targets = pipeline.select_targets(streams, retry_failed or bool(video_ids))
+    # Explicitly requested streams are redone even if already done.
+    targets = streams if video_ids else pipeline.select_targets(streams, retry_failed)
     if limit is not None:
         targets = targets[:limit]
     typer.echo(_text("run.targets", count=len(targets)))
