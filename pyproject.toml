@@ -1,0 +1,65 @@
+[project]
+name = "oniya-transcription"
+version = "0.1.0"
+description = "Transcribes every past live stream of a YouTube channel (default target: 天才おにや) with Whisper."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "faster-whisper>=1.1.1",
+  "nvidia-cublas-cu12>=12.4,<13",
+  "nvidia-cudnn-cu12>=9.1,<10",
+  "python-dotenv>=1.0.1",
+  "tqdm>=4.67.1",
+  "typer>=0.15.1",
+  "yt-dlp[default]>=2025.11.12",
+]
+
+[project.scripts]
+oniya-transcription = "OniyaTranscription.Cli:run_app"
+
+[dependency-groups]
+dev = [
+  "black>=24.10.0",
+  "mypy>=1.14.1",
+  "pytest>=8.3.4",
+  "ruff>=0.8.6",
+  "types-tqdm>=4.67.0",
+]
+
+[tool.uv]
+# Forces resolution to CUDA library versions that ship Windows wheels.
+required-environments = ["sys_platform == 'win32' and platform_machine == 'AMD64'"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["Src/OniyaTranscription"]
+
+[tool.black]
+line-length = 1000
+target-version = ["py312"]
+
+[tool.ruff]
+line-length = 1000
+target-version = "py312"
+src = ["Src", "Tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+# N (pep8-naming) is excluded because the project uses UpperCamelCase module names by convention.
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+mypy_path = "Src"
+files = ["Src", "Tests"]
+
+[[tool.mypy.overrides]]
+module = ["yt_dlp", "yt_dlp.*", "faster_whisper", "faster_whisper.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["Tests"]
+pythonpath = ["Src"]

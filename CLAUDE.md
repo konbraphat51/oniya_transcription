@@ -143,3 +143,5 @@ export default {
 ## Claude Notes
 
 =Claude can freely edit below this line. Use this area to share project knowledge throught different chat sessions. Capture conventions, structure, commands, and gotchas so that agents joining later stay consistent with existing decisions.=
+
+- Documents for humans in this repository are written in Japanese only (overrides the English/Japanese pair rule above, per user request 2026/12/07). No `*.ja.md` copies.

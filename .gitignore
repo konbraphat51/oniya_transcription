@@ -1,0 +1,22 @@
+# Environment
+.env
+.venv/
+
+# Python
+__pycache__/
+*.py[cod]
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+
+# Generated data (audio, transcripts, state)
+Data/
+
+# Secrets for members-only streams
+cookies.txt
+
+# Local-only Claude memory
+CLAUDE.local.md
